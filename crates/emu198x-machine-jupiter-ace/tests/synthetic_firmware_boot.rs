@@ -22,7 +22,7 @@
 
 use std::path::PathBuf;
 
-use machine_jupiter_ace::JupiterAce;
+use emu198x_machine_jupiter_ace::JupiterAce;
 
 /// Ink. The control renders none of it — a blank screen is all paper.
 const INK: u32 = 0xFFCF_CFCF;

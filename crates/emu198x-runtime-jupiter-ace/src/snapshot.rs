@@ -6,8 +6,8 @@
 //! NES snapshot shape: a borrowing envelope for encode (no clone), an owning
 //! envelope for decode.
 
+use emu198x_machine_jupiter_ace::JupiterAce;
 use emu198x_shell::{MachineCore, MachineError, MachineTime};
-use machine_jupiter_ace::JupiterAce;
 use serde::{Deserialize, Serialize};
 
 use crate::runtime::JupiterAceRuntime;

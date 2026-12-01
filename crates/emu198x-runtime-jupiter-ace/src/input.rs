@@ -4,8 +4,8 @@
 //! and exposes press/release by [`JupiterAceKey`]. This module maps host
 //! key names to those keys; the runtime calls it per host input event.
 
+use emu198x_machine_jupiter_ace::{JupiterAce, JupiterAceKey};
 use emu198x_shell::InputEvent;
-use machine_jupiter_ace::{JupiterAce, JupiterAceKey};
 
 pub(crate) fn apply_input_event(machine: &mut JupiterAce, event: &InputEvent) {
     if let InputEvent::Key { name, pressed } = event

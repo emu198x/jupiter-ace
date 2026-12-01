@@ -1,7 +1,7 @@
 //! Family-owned query surface for the Jupiter Ace runtime.
 
+use emu198x_machine_jupiter_ace::JupiterAce;
 use emu198x_shell::{QueryError, QueryResult, SessionQueryProvider};
-use machine_jupiter_ace::JupiterAce;
 use serde_json::json;
 
 use crate::runtime::JupiterAceRuntime;

@@ -1,6 +1,6 @@
 //! Verify catalogue switching installs hardware, not just a new label.
+use emu198x_runtime_jupiter_ace::{BIOS_FIRMWARE_ID, JupiterAceRuntime, Model};
 use emu198x_shell::{FamilyRuntime, FirmwareImage, FirmwareSet, HeadlessSession, MachineCore};
-use runtime_jupiter_ace::{BIOS_FIRMWARE_ID, JupiterAceRuntime, Model};
 
 #[test]
 fn every_preset_switches_with_its_real_memory_map_and_frame_budget() {

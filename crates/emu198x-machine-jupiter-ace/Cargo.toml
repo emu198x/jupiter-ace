@@ -1,8 +1,10 @@
 [package]
-name = "machine-jupiter-ace"
+name = "emu198x-machine-jupiter-ace"
 description = "Jupiter Ace (Jupiter Cantab, 1982) — Z80A + 8 KB Forth ROM + character display"
-version.workspace = true
-publish = false
+# Published, and versioned on its own, since 2026-12-01, when its family
+# moved to its own repository
+# (knowledge/decisions/workspace-shape.md, § Amendment 2026-11-02).
+version = "0.48.8"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

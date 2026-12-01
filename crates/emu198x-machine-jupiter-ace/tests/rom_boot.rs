@@ -4,7 +4,7 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-use machine_jupiter_ace::JupiterAce;
+use emu198x_machine_jupiter_ace::JupiterAce;
 
 fn rom_path() -> Option<PathBuf> {
     if let Ok(p) = env::var("EMU198X_JUPITER_ACE_ROM") {

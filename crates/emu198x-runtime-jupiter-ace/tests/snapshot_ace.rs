@@ -6,8 +6,8 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
+use emu198x_runtime_jupiter_ace::{JupiterAceRuntime, Model};
 use emu198x_shell::{MachineCore, MediaImage, MediaKind, MediaSet};
-use runtime_jupiter_ace::{JupiterAceRuntime, Model};
 
 fn bios() -> Option<Vec<u8>> {
     if let Ok(p) = env::var("EMU198X_JUPITER_ACE_BIOS") {

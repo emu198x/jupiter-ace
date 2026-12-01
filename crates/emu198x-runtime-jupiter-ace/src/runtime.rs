@@ -1,11 +1,11 @@
 //! Runtime wrapper for the Jupiter Ace.
 
+use emu198x_machine_jupiter_ace::JupiterAce;
 use emu198x_shell::{
     AudioPacket, CapabilitySet, ControlCommand, FirmwareSet, FramePacket, HostIo, MachineCore,
     MachineError, MachineProfile, MachineTime, MediaKind, MediaSet, PixelFormat, ResetKind,
     RunResult, StopReason,
 };
-use machine_jupiter_ace::JupiterAce;
 
 use crate::input::apply_input_event;
 use crate::profiles::{BIOS_FIRMWARE_ID, Model, profile_for};

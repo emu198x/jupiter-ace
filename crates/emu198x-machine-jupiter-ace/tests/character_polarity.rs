@@ -1,8 +1,8 @@
 //! Jupiter Cantab, User's Manual (1982), ch12: codes 0–127 are white
 //! on black; code+128 inverts those dots. MAME cantab/jupace.cpp emits
 //! each glyph bit directly into its monochrome palette (0 black, 1 white).
-use machine_jupiter_ace::JupiterAce;
-use machine_jupiter_ace::{FB_HEIGHT, FB_WIDTH};
+use emu198x_machine_jupiter_ace::JupiterAce;
+use emu198x_machine_jupiter_ace::{FB_HEIGHT, FB_WIDTH};
 
 #[test]
 fn normal_and_inverse_cells_preserve_the_manuals_dot_polarity() {

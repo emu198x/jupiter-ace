@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- First release under the `emu198x-runtime-jupiter-ace` name. Until now the crate was
+  `runtime-jupiter-ace`, versioned with the Emu198x suite and unpublished.
 - Advance live-machine snapshots to version 4 for the beeper integration state; older snapshots cannot resume part-way through an output-sample window
 - Advance live-machine snapshots to version 3 and rehydrate the Z80 walker sequence before resumed execution; version 2 cannot preserve accepted interrupt response identity
 

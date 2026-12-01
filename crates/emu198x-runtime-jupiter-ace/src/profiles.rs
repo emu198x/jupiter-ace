@@ -48,7 +48,7 @@ impl Model {
     /// The existing host frame budget; emulated chip timing is unchanged.
     #[must_use]
     pub const fn frame_ticks(self) -> u64 {
-        machine_jupiter_ace::TSTATES_PER_FRAME as u64
+        emu198x_machine_jupiter_ace::TSTATES_PER_FRAME as u64
     }
 
     /// Preserve the historical `--ram-kb` thresholds as preset selection.

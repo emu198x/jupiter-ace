@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- First release under the `emu198x-machine-jupiter-ace` name. Until now the crate was
+  `machine-jupiter-ace`, versioned with the Emu198x suite and unpublished.
+
 ### Fixed
 
 - Integrate the one-bit speaker level over each 48 kHz output window so high-frequency edges attenuate instead of aliasing at full scale
