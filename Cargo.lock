@@ -219,9 +219,9 @@ dependencies = [
 
 [[package]]
 name = "emu198x-shell"
-version = "0.44.4"
+version = "0.44.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "341a2126892db1678c5731f3e9725455f0bc79913d92621929d026c892790dad"
+checksum = "f61da04ce633a655913ae6da15c811caca266880305ae5d4adc8eba568d0e09a"
 dependencies = [
  "cpal",
  "debug198x",
@@ -237,15 +237,15 @@ dependencies = [
 
 [[package]]
 name = "emu198x-z80-cadence"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce4a110c9f0d0335dc2e26b7b2350e077d1d691da4a5c0af3c808fa258846d87"
+checksum = "331015876d429c12d644a99fd9c58b5505619ab7e8d58d1e8dc1037ac0629ec4"
 
 [[package]]
 name = "emu198x-zilog-z80"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb7caf1f7f56be3bbbc5315162fda69cf0c30cd32701b75f3a607af612359b99"
+checksum = "476e0409015673dd241bb1f451f281546c743a9db723a8278a5a68f5cdadd565"
 dependencies = [
  "serde",
 ]
