@@ -69,7 +69,7 @@ machine that has it, so it does not run on the public CI.
 | Z80 clock rate | The architectural cost of a steady stream of the simplest instruction. No source is named |
 | ROM boot (needs ROM) | The cold start copying the character set into character RAM, and a mostly blank screen with one cursor block. It compares with no image |
 | Start-up with project-written firmware | That the CPU runs from reset, character RAM takes writes, the video fetches them and a frame appears. The test says it does not show the real firmware boots |
-| `.ace` snapshot loading | `reference/by-system/jupiter-ace/jupiter-ace-ace-snapshot-format.md`, named in the test header |
+| `.ace` snapshot loading | Jupiter Ace Resource Site, "FAQ: ACE snapshot file format" <https://jupiter-ace.co.uk/faq_ace_snapshot_format.html>, named in the test header |
 | Presets and memory maps | Synthetic images: that each preset installs its own memory map and frame budget |
 | Save and restore | The unit tests only |
 
