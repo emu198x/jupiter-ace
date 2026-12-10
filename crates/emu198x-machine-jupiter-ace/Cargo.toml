@@ -8,6 +8,8 @@ version = "0.48.8"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+# The repository README, so crates.io shows the same page as GitHub.
+readme = "../../README.md"
 
 [dependencies]
 emu198x-z80-cadence = "0.1.0"
