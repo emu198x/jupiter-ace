@@ -166,7 +166,7 @@ impl JupiterAceRuntime {
     /// block it keeps at `$2000-$23FF` is overwritten when the real video RAM at
     /// `$2400` is written, the `$2800` block is overwritten by `$2C00`, and the
     /// `$3000`/`$3400`/`$3800` mirrors collapse onto `$3C00`. See
-    /// `reference/by-system/jupiter-ace/jupiter-ace-ace-snapshot-format.md` §5.
+    /// the project's reference notes on the `.ace` format (unpublished).
     ///
     /// Registers are restored last, so the machine resumes where the snapshot
     /// was taken rather than restarting.

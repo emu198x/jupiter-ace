@@ -1,6 +1,6 @@
 //! `.ace` snapshot loading for the Jupiter Ace (#279).
 //!
-//! Format: `reference/by-system/jupiter-ace/jupiter-ace-ace-snapshot-format.md`.
+//! Format: the Jupiter Ace Resource Site, "FAQ: ACE snapshot file format" <https://jupiter-ace.co.uk/faq_ace_snapshot_format.html>.
 
 use std::env;
 use std::fs;
