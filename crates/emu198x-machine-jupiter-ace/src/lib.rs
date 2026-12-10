@@ -1,11 +1,7 @@
 //! Jupiter Ace (Jupiter Cantab, 1982) — Z80A + 8 KB Forth ROM.
 //!
-//! Fresh-write against the workspace pin-driven bus pattern (RULES.md
-//! rule 6). The donor at `Emu198x-Oldest/crates/emu198x-machine-jupiter-ace/`
-//! used the deprecated `emu_core::Bus` callback and could not port
-//! directly; this file uses it as the system spec, but the CPU wiring
-//! goes through [`emu198x_zilog_z80::Z80`]'s public pin fields and
-//! `bus_request()` collapse.
+//! The CPU wiring goes through [`emu198x_zilog_z80::Z80`]'s public pin
+//! fields and `bus_request()` collapse.
 //!
 //! # The Jupiter Ace
 //!

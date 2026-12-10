@@ -46,7 +46,7 @@ pub const ACTIVE_HEIGHT: u32 = 192;
 /// constants on this family, so deriving a width from one would be circular.
 /// The ZX80 and ZX81 keep their 320 for the same reason, and closing the gap
 /// on all three needs one measurement against a reference. See
-/// `knowledge/decisions/the-framebuffer-is-the-sets-window.md`.
+/// <https://github.com/emu198x/emu198x/blob/main/decisions/the-framebuffer-is-the-sets-window.md>.
 pub const BORDER_LEFT: u32 = 32;
 pub const BORDER_RIGHT: u32 = 32;
 pub const BORDER_TOP: u32 = (PAL_ACTIVE_LINES - ACTIVE_HEIGHT) / 2;
