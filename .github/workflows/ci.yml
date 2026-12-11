@@ -26,3 +26,11 @@ jobs:
       coverage-floor: 72
       # emu198x-shell's audio and gamepad backends.
       linux-packages: pkg-config libasound2-dev libudev-dev
+      # Rebuild the synthetic firmware image and its control image from
+      # its script and compare byte for byte. A stale committed image would keep
+      # every boot test passing against the wrong program. The script is Python
+      # only; the workflow requires the asm198x pin regardless.
+      fixture-checks: |
+        python3 test-data/synthetic-firmware/build-synthetic-firmware.py --check
+      asm198x-tag: asm198x-v0.0.56
+      asm198x-sha256: 84ea0acce839f05d7e9fe8956daea5fc9750eff9eed9a55980dce85c1e37211c
