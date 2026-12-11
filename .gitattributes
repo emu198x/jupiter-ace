@@ -1,0 +1,2 @@
+# Synthetic firmware images are generated, never edited by hand.
+/test-data/synthetic-firmware/jupiter-ace*.rom binary
