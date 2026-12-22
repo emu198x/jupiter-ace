@@ -33,6 +33,9 @@ inline in the machine crate rather than wrapped as a chip.
 
 The crates ship no ROM. You supply it.
 
+The runtime recognises the ROMs in MAME's `jupace` set by checksum, so it finds
+them in the ROM directory as zips or loose files under any name.
+
 The presets differ only in RAM. The source names no ROM or board revision,
 and I have not checked whether there were any.
 
