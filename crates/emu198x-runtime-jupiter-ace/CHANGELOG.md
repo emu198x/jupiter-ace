@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.48.9](https://github.com/emu198x/jupiter-ace/compare/emu198x-runtime-jupiter-ace-v0.48.8...emu198x-runtime-jupiter-ace-v0.48.9) - 2026-12-22
+
+### Fixed
+
+- draw each character as the beam reaches it
+
 ### Changed
 
 - First release under the `emu198x-runtime-jupiter-ace` name. Until now the crate was
