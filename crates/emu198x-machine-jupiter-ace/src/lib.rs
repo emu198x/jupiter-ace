@@ -114,9 +114,6 @@ impl JupiterAce {
         loop {
             self.tick_tstate();
             if self.display.take_frame_complete() {
-                let vram = self.video_ram.clone();
-                let cram = self.char_ram.clone();
-                self.display.render_frame(&vram, &cram);
                 break;
             }
         }
@@ -313,6 +310,7 @@ impl Z80Machine for JupiterAce {
     fn before_tstate(&mut self) {
         self.master_clock += 1;
         self.display.tick();
+        self.display.fetch(&self.video_ram, &self.char_ram);
         self.tick_audio();
     }
 
