@@ -26,6 +26,10 @@
 //! T-states per frame at 3.25 MHz (~50.3 Hz). The active display area is
 //! 256×192 pixels (32×24 characters × 8×8 pixels), surrounded by a
 //! 32 / 24 px border to match the wider TV-visible envelope.
+//!
+//! Each character row is fetched as the beam reaches it, so a write to video
+//! or character RAM changes only what is fetched afterwards. See
+//! [`FIRST_ACTIVE_LINE`] and [`Display::fetch`].
 
 /// Active display area: 32 x 24 characters @ 8 x 8 px.
 pub const ACTIVE_WIDTH: u32 = 256;
@@ -101,6 +105,17 @@ const TSTATES_PER_LINE: u32 = 208;
 /// (LS393). A 3-input AND on `N`,`O`,`P` gated with `S` clears both halves of
 /// Z11 at 39, so a frame is 8 x 39 = 312 lines. MAME's `set_raw` vtotal agrees.
 const LINES_PER_FRAME: u32 = 312;
+/// Lines from the interrupt, where this crate starts a frame, to the first
+/// line of the picture.
+///
+/// On the circuit diagram (*The Computer Journal* #70) `INT` is `FIELD`
+/// inverted, and `FIELD` is `N`,`O`,`P`,`Q`,`R` all high: Z11 at 31, which is
+/// line 248 of the counter. The picture is counter lines 0 to 191, because
+/// `N` to `R` address the character rows directly and `Q`,`R` together blank
+/// them. That leaves 312 - 248 = 64 lines between the two.
+const FIRST_ACTIVE_LINE: u32 = LINES_PER_FRAME - 248;
+/// One character cell is eight dots at 6.5 MHz: four T-states.
+const TSTATES_PER_CELL: u32 = 4;
 /// Total T-states per frame.
 pub const TSTATES_PER_FRAME: u32 = TSTATES_PER_LINE * LINES_PER_FRAME;
 
@@ -113,8 +128,8 @@ const BLACK: u32 = 0xFF_00_00_00;
 
 /// Jupiter Ace display state.
 ///
-/// Renders the character display to an ARGB32 framebuffer. The display reads
-/// video RAM and character RAM from the bus each frame during `render_frame()`.
+/// Renders the character display to an ARGB32 framebuffer, one character row
+/// at a time as [`Display::fetch`] reaches it.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Display {
     /// ARGB32 framebuffer (256x192).
@@ -169,38 +184,56 @@ impl Display {
         self.tstate_in_frame / TSTATES_PER_LINE
     }
 
-    /// Render the full character display from video RAM and character RAM.
+    /// Fetch and draw the character row the beam is on, if one is due.
     ///
-    /// Called once per frame (just before signalling frame complete is typical).
-    /// This is simpler than scanline-accurate rendering but sufficient for the
-    /// Ace's character-based display, which has no mid-frame effects.
+    /// Call it after [`tick`](Self::tick) and before the CPU's T-state. The
+    /// circuit diagram loads the 74LS166 shift register when Z9's `B`, `C`
+    /// and `D` are all high, the last dot of each cell, so the byte shown for
+    /// a column is the one in RAM when that column's four T-states end. The
+    /// character code and its pattern are read together: the video RAM's data
+    /// lines address the character RAM with no latch between them.
+    pub fn fetch(&mut self, video_ram: &[u8], char_ram: &[u8]) {
+        let line = self.current_line();
+        let Some(row) = line.checked_sub(FIRST_ACTIVE_LINE) else {
+            return;
+        };
+        let tstate = self.tstate_in_frame % TSTATES_PER_LINE;
+        if row >= ACTIVE_HEIGHT || tstate == 0 || !tstate.is_multiple_of(TSTATES_PER_CELL) {
+            return;
+        }
+        let column = (tstate / TSTATES_PER_CELL - 1) as usize;
+        if column < CHARS_PER_ROW {
+            self.draw_cell_row(column, row as usize, video_ram, char_ram);
+        }
+    }
+
+    /// Draw the whole display from RAM as it stands, without running a frame.
     pub fn render_frame(&mut self, video_ram: &[u8], char_ram: &[u8]) {
-        // Repaint the border with the inactive (black) colour so any
-        // previous active content in the border region is cleared.
-        // The Ace's monochrome display always shows black for inactive
-        // pixels — no programmable border colour.
         self.framebuffer.fill(BLACK);
-
-        for char_row in 0..CHAR_ROWS {
-            for char_col in 0..CHARS_PER_ROW {
-                let char_code = video_ram[char_row * CHARS_PER_ROW + char_col];
-                let inverse = char_code & 0x80 != 0;
-                let base_code = (char_code & 0x7F) as usize;
-
-                for pixel_row in 0..CHAR_SIZE {
-                    let pattern_byte = char_ram[base_code * CHAR_SIZE + pixel_row];
-                    let fb_y = BORDER_TOP as usize + char_row * CHAR_SIZE + pixel_row;
-                    let fb_x_base = BORDER_LEFT as usize + char_col * CHAR_SIZE;
-
-                    for pixel_col in 0..CHAR_SIZE {
-                        let bit_set = pattern_byte & (0x80 >> pixel_col) != 0;
-                        let pixel_on = if inverse { !bit_set } else { bit_set };
-                        let colour = if pixel_on { WHITE } else { BLACK };
-                        let fb_idx = fb_y * (FB_WIDTH as usize) + fb_x_base + pixel_col;
-                        self.framebuffer[fb_idx] = colour;
-                    }
-                }
+        for row in 0..CHAR_ROWS * CHAR_SIZE {
+            for column in 0..CHARS_PER_ROW {
+                self.draw_cell_row(column, row, video_ram, char_ram);
             }
+        }
+    }
+
+    /// Draw one eight-dot row of one character cell.
+    fn draw_cell_row(&mut self, column: usize, row: usize, video_ram: &[u8], char_ram: &[u8]) {
+        let code = video_ram[row / CHAR_SIZE * CHARS_PER_ROW + column];
+        let pattern = char_ram[usize::from(code & 0x7F) * CHAR_SIZE + row % CHAR_SIZE];
+        let dots = if code & 0x80 != 0 { !pattern } else { pattern };
+        let start = (BORDER_TOP as usize + row) * FB_WIDTH as usize
+            + BORDER_LEFT as usize
+            + column * CHAR_SIZE;
+        for (dot, pixel) in self.framebuffer[start..start + CHAR_SIZE]
+            .iter_mut()
+            .enumerate()
+        {
+            *pixel = if dots & (0x80 >> dot) != 0 {
+                WHITE
+            } else {
+                BLACK
+            };
         }
     }
 

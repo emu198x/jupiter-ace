@@ -66,6 +66,7 @@ machine that has it, so it does not run on the public CI.
 | Character polarity | The *Jupiter Cantab User's Manual* (1982), chapter 12, and MAME's `cantab/jupace.cpp`. MAME is an implementation, not a measurement of hardware |
 | Keyboard layout and Symbol Shift legends | MAME's `jupace.cpp`, and the real ROM: the source comments say the alphabet and Symbol Shift with every key were typed and read back from character RAM |
 | Display timing | Source comments derive 208 T-states a line and 312 lines from the board's divider chain and say MAME's `set_raw` agrees |
+| Display fetch timing | The circuit diagram in *The Computer Journal* #70: each character row is loaded on the last dot of its cell, and the picture starts 64 lines after the interrupt. No machine has been measured |
 | Z80 clock rate | The architectural cost of a steady stream of the simplest instruction. No source is named |
 | ROM boot (needs ROM) | The cold start copying the character set into character RAM, and a mostly blank screen with one cursor block. It compares with no image |
 | Start-up with project-written firmware | That the CPU runs from reset, character RAM takes writes, the video fetches them and a frame appears. The test says it does not show the real firmware boots |
@@ -82,16 +83,16 @@ Every Emu198x chip shares one issue tracker, in the
 where this repository's issues carry the `chip:jupiter-ace` label. This list
 was last checked against it on 10 December 2026.
 
-- **Mid-frame writes to the display appear late.** The display renders at the
-  end of the frame. A character or character-set write part-way down the
-  screen should change only the pixels fetched after it. When the hardware
-  latches screen and character RAM within a line has not been measured.
-  ([emu198x#2523](https://github.com/emu198x/emu198x/issues/2523))
+No accuracy bugs are open against these crates.
 
 ## Uncertainties
 
 These are places where I don't know that the crates are right.
 
+- **Which RAM wins a clash.** The *Users Manual* (1982) says a CPU access to
+  the lower address range takes the RAM from the display and can show as white
+  dots, and one to the upper range waits for the display. Neither effect is
+  modelled, and the length of the wait has not been measured.
 - **The display grey.** The white level is an uncalibrated default. The
   source says it is not a measured phosphor colour.
 - **The copyright glyph.** Symbol Shift with `i` is left out of the typing
