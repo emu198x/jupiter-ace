@@ -15,7 +15,7 @@ homepage = "https://emu198x.github.io/"
 repository = "https://github.com/emu198x/jupiter-ace"
 
 [workspace.dependencies]
-emu198x-shell = "0.44.4"
+emu198x-shell = "0.45.0"
 postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
