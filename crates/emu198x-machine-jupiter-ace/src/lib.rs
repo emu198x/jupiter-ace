@@ -24,6 +24,7 @@
 //! - **Audio:** 1-bit speaker latch: even-port OUT sets, IN clears
 //! - **Keyboard:** identical 8 × 5 matrix to the ZX Spectrum, scanned
 //!   via port `$FE` with the row selector in the high address byte
+//! - **Cassette:** port `$FE` too: EAR on data bit 5, MIC on data bit 3
 //!
 //! # Clock model
 //!
@@ -31,10 +32,12 @@
 //! frame at 3.25 MHz, ~50.3 Hz. CPU + display + audio downsampler all
 //! tick once per T-state.
 
+mod cassette;
 mod display;
 pub mod input;
 mod keyboard;
 
+pub use cassette::{Cassette, TapeBlock};
 pub use display::{Display, FB_HEIGHT, FB_WIDTH, TSTATES_PER_FRAME};
 pub use input::JupiterAceKey;
 pub use keyboard::KeyboardState;
@@ -45,8 +48,9 @@ use serde::{Deserialize, Serialize};
 
 /// Jupiter Ace machine.
 ///
-/// Fully serialisable for save-states: the CPU (Z80), all RAM/ROM, and the
-/// display/keyboard carry live state. `audio_buffer` and `io_trace` are host-
+/// Serialisable for save-states: the CPU (Z80), all RAM/ROM, and the
+/// display/keyboard carry live state. The [`Cassette`] is live state too, but
+/// is saved separately. `audio_buffer` and `io_trace` are host-
 /// side debug/output buffers, not machine state, so they are skipped and
 /// default-initialised on restore.
 #[derive(Serialize, Deserialize)]
@@ -58,6 +62,9 @@ pub struct JupiterAce {
     ram: Vec<u8>,
     display: Display,
     keyboard: KeyboardState,
+    /// Saved separately: see [`Cassette`].
+    #[serde(skip)]
+    cassette: Cassette,
     #[serde(skip)]
     audio_buffer: Vec<f32>,
     audio_accum: u64,
@@ -95,6 +102,7 @@ impl JupiterAce {
             ram: vec![0; 1024 + expansion_ram_size],
             display: Display::new(),
             keyboard: KeyboardState::new(),
+            cassette: Cassette::default(),
             audio_buffer: Vec::with_capacity(1024),
             audio_accum: 0,
             audio_denom: 3_250_000,
@@ -225,16 +233,17 @@ impl JupiterAce {
         // latch is separate from the data-bit-controlled cassette output.
         if port & 0x01 == 0 {
             self.display.speaker_state = false;
-            return self.keyboard.read((port >> 8) as u8);
+            return self.keyboard.read((port >> 8) as u8) & !0x20 | self.cassette.ear_bit();
         }
         0xFF
     }
 
-    fn io_write(&mut self, port: u16, _value: u8) {
+    fn io_write(&mut self, port: u16, value: u8) {
         if port & 0x01 == 0 {
             // OUT pushes the speaker out regardless of the byte written.
             // Reference: MAME cantab/jupace.cpp, ace_state::io_w/io_r.
             self.display.speaker_state = true;
+            self.cassette.latch_mic(value);
         }
     }
 
@@ -251,6 +260,17 @@ impl JupiterAce {
     #[must_use]
     pub fn framebuffer_height(&self) -> u32 {
         self.display.framebuffer_height()
+    }
+
+    /// The tape deck and the cassette lines.
+    #[must_use]
+    pub const fn cassette(&self) -> &Cassette {
+        &self.cassette
+    }
+
+    /// The tape deck, to load, start or stop a tape.
+    pub fn cassette_mut(&mut self) -> &mut Cassette {
+        &mut self.cassette
     }
 
     /// Take and clear the queued mono beeper samples.
@@ -309,6 +329,7 @@ impl Z80Machine for JupiterAce {
 
     fn before_tstate(&mut self) {
         self.master_clock += 1;
+        self.cassette.player.advance_tstates(1);
         self.display.tick();
         self.display.fetch(&self.video_ram, &self.char_ram);
         self.tick_audio();
@@ -515,6 +536,31 @@ mod tests {
             samples.iter().all(|sample| sample.abs() < 0.01),
             "integrated high-frequency samples should be near silence: {samples:?}"
         );
+    }
+
+    #[test]
+    fn ear_is_bit_5_and_leaves_the_keyboard_alone() {
+        let mut sys = JupiterAce::new(trap_rom(), 0).expect("init");
+        sys.press_key(JupiterAceKey::A);
+        assert_eq!(sys.io_read(0xFDFE), 0xFE, "an idle line reads 1");
+        sys.cassette.player.load_pulses(vec![1, 100]);
+        sys.cassette.player.play();
+        sys.cassette.player.advance_tstates(1);
+        assert_eq!(sys.io_read(0xFDFE), 0xDE);
+        assert_eq!(sys.io_read(0xFDFF), 0xFF, "an odd port reads nothing");
+    }
+
+    #[test]
+    fn mic_is_bit_3_of_an_even_port_write() {
+        let mut sys = JupiterAce::new(trap_rom(), 0).expect("init");
+        for (port, value, level) in [
+            (0x00FE, 0x08, true),
+            (0x00FF, 0x00, true),
+            (0x00FE, 0xF7, false),
+        ] {
+            sys.io_write(port, value);
+            assert_eq!(sys.cassette().mic_level(), level, "{port:04X} {value:02X}");
+        }
     }
 
     #[test]
