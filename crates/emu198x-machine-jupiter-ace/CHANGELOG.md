@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.1](https://github.com/emu198x/jupiter-ace/compare/emu198x-machine-jupiter-ace-v0.49.0...emu198x-machine-jupiter-ace-v0.49.1) - 2026-12-23
+
+### Added
+
+- load Jupiter Ace programs from tape
+- connect the Jupiter Ace's cassette port
+
 ## [0.49.0](https://github.com/emu198x/jupiter-ace/compare/emu198x-machine-jupiter-ace-v0.48.9...emu198x-machine-jupiter-ace-v0.49.0) - 2026-12-22
 
 ### Added
