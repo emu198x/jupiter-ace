@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.2](https://github.com/emu198x/jupiter-ace/compare/emu198x-runtime-jupiter-ace-v0.49.1...emu198x-runtime-jupiter-ace-v0.49.2) - 2026-12-23
+
+### Added
+
+- export what the Jupiter Ace saves to tape
+
 ## [0.49.1](https://github.com/emu198x/jupiter-ace/compare/emu198x-runtime-jupiter-ace-v0.49.0...emu198x-runtime-jupiter-ace-v0.49.1) - 2026-12-23
 
 ### Added

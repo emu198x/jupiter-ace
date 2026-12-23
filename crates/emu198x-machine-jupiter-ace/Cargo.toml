@@ -4,7 +4,7 @@ description = "Jupiter Ace (Jupiter Cantab, 1982) — Z80A + 8 KB Forth ROM + ch
 # Published, and versioned on its own, since 2026-12-01, when its family
 # moved to its own repository
 # (knowledge/decisions/workspace-shape.md, § Amendment 2026-11-02).
-version = "0.49.1"
+version = "0.49.2"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
