@@ -171,6 +171,7 @@ pub fn profile_for(model: Model) -> MachineProfile {
             known_capability("scripted-input"),
             known_capability("tape-input"),
             known_capability("tape-transport-control"),
+            known_capability(emu198x_shell::capability::ids::MEDIA_EXPORT),
         ]),
     }
 }

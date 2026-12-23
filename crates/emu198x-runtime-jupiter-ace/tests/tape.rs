@@ -140,3 +140,48 @@ fn bad_tapes_and_slots_are_refused() {
     let mut blank = JupiterAceRuntime::blank(Model::Ace3k);
     assert!(transport(&mut blank, TAPE_SLOT, MediaTransportAction::Start).is_err());
 }
+
+/// A machine whose program copies the EAR input to the MIC output for ever:
+/// `DI`, then `IN A,($FE)`, `RRA` twice, `OUT ($FE),A` and a jump back.
+fn copier() -> JupiterAceRuntime {
+    let mut rom = vec![0; 0x2000];
+    rom[..9].copy_from_slice(&[0xf3, 0xdb, 0xfe, 0x1f, 0x1f, 0xd3, 0xfe, 0x18, 0xf8]);
+    JupiterAceRuntime::new(Model::Ace3k, rom).expect("runtime")
+}
+
+#[test]
+fn a_recording_survives_a_saved_state_and_a_reset_and_exports() {
+    let mut before = copier();
+    mount(&mut before, TAPE_SLOT, TAPE).expect("mounts");
+    transport(&mut before, TAPE_SLOT, MediaTransportAction::Start).expect("starts");
+    run(&mut before, 256);
+    let header = 8193..8193 + 27 * 16;
+    assert!(header.contains(&position(&before)), "in the header's bytes");
+    assert_eq!(before.recorded_files(), 0);
+
+    let mut after = copier();
+    after
+        .restore(&before.snapshot().expect("saves"))
+        .expect("loads");
+    run(&mut after, 60);
+    assert_eq!(after.recorded_files(), 1);
+    assert_eq!(after.export_media(TAPE_SLOT, "tap").expect("exports"), TAPE);
+
+    after.reset(ResetKind::Hard);
+    assert_eq!(after.recorded_files(), 1);
+}
+
+#[test]
+fn there_is_nothing_to_export_before_a_save_or_in_another_format() {
+    let mut runtime = runtime();
+    mount(&mut runtime, TAPE_SLOT, TAPE).expect("mounts");
+    assert!(matches!(
+        runtime.export_media(TAPE_SLOT, "tap"),
+        Err(MachineError::InvalidMedia { .. })
+    ));
+    assert!(runtime.export_media(TAPE_SLOT, "wav").is_err());
+    assert!(matches!(
+        runtime.export_media("tape-2", "tap"),
+        Err(MachineError::UnknownMediaSlot { .. })
+    ));
+}
