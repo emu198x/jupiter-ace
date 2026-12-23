@@ -4,8 +4,8 @@ The Jupiter Ace as Rust crates: the board and a headless runtime.
 
 | Crate | What it is | Registry |
 |---|---|---|
-| [`emu198x-machine-jupiter-ace`](https://github.com/emu198x/jupiter-ace/tree/main/crates/emu198x-machine-jupiter-ace) | The machine: Z80A, Forth ROM, RAM, character display, keyboard and speaker | [crates.io](https://crates.io/crates/emu198x-machine-jupiter-ace) |
-| [`emu198x-runtime-jupiter-ace`](https://github.com/emu198x/jupiter-ace/tree/main/crates/emu198x-runtime-jupiter-ace) | Family metadata, snapshots, `.ace` loading and the headless runtime wrapper | [crates.io](https://crates.io/crates/emu198x-runtime-jupiter-ace) |
+| [`emu198x-machine-jupiter-ace`](https://github.com/emu198x/jupiter-ace/tree/main/crates/emu198x-machine-jupiter-ace) | The machine: Z80A, Forth ROM, RAM, character display, keyboard, speaker and cassette port | [crates.io](https://crates.io/crates/emu198x-machine-jupiter-ace) |
+| [`emu198x-runtime-jupiter-ace`](https://github.com/emu198x/jupiter-ace/tree/main/crates/emu198x-runtime-jupiter-ace) | Family metadata, snapshots, `.ace` and `.tap` loading and the headless runtime wrapper | [crates.io](https://crates.io/crates/emu198x-runtime-jupiter-ace) |
 
 Part of [Emu198x](https://emu198x.github.io/), a family of cycle-accurate
 retro-computing emulators. The Emu198x Jupiter Ace binary and the browser
@@ -28,8 +28,11 @@ inline in the machine crate rather than wrapped as a chip.
   clears it.
 - **Keyboard:** an 8 by 5 matrix scanned through port `$FE`. The Ace's layout
   differs from the Spectrum's at the outer half-rows.
+- **Cassette:** the EAR input is bit 5 of an even-port `IN`, and the MIC
+  output is bit 3 of an even-port `OUT`. A tape deck plays the signal the
+  ROM's own `SAVE` records, so `LOAD` runs in the ROM at its real speed.
 - **Runtime:** three presets, with 3 KB, 16 KB and 48 KB of RAM, plus
-  snapshots and `.ace` snapshot loading.
+  snapshots, `.ace` snapshot loading and `.tap` tapes with play and stop.
 
 The crates ship no ROM. You supply it.
 
@@ -74,6 +77,8 @@ machine that has it, so it does not run on the public CI.
 | ROM boot (needs ROM) | The cold start copying the character set into character RAM, and a mostly blank screen with one cursor block. It compares with no image |
 | Start-up with project-written firmware | That the CPU runs from reset, character RAM takes writes, the video fetches them and a frame appears. The test says it does not show the real firmware boots |
 | `.ace` snapshot loading | Jupiter Ace Resource Site, "FAQ: ACE snapshot file format" <https://jupiter-ace.co.uk/faq_ace_snapshot_format.html>, named in the test header |
+| Tape signal (needs ROM) | The pulses the real ROM writes to the MIC line during `SAVE`: the deck plays the same number, each within 4 T-states. A word saved on one machine loads and runs on another |
+| Tape loading | By hand on 23 December 2026: the real ROM loaded 185 of the 190 tapes in TOSEC's Ace sets. Three of the others are bad dumps, which it refuses. One stores no parity bytes, and one has a name that can't be typed |
 | Presets and memory maps | Synthetic images: that each preset installs its own memory map and frame budget |
 | Save and restore | The unit tests only |
 
@@ -101,18 +106,17 @@ These are places where I don't know that the crates are right.
 - **The copyright glyph.** Symbol Shift with `i` is left out of the typing
   table. The cell is right and MAME names the glyph, but nothing in the tree
   verifies what the Ace draws for `$7F`.
+- **The tape input's polarity.** The ROM looks for edges, so it can't show
+  which way round the EAR and MIC lines are, or what an idle EAR line reads.
+  It reads 1 here.
 - **Third-party RAM.** The 16 KB and 48 KB presets do not qualify
   third-party RAM-pack decoding.
   ([emu198x#288](https://github.com/emu198x/emu198x/issues/288))
 
 ## Not modelled
 
-- **Tape loading.** There is no tape slot and no `LOAD` path. The Ace's `.tap`
-  is not the Spectrum's.
-  ([emu198x#281](https://github.com/emu198x/emu198x/issues/281))
-- **Tape signals on port `$FE`.** There is no EAR input or MIC output.
-  ([emu198x#282](https://github.com/emu198x/emu198x/issues/282))
-- **Tape `SAVE`.** There is no recorded output and no export.
+- **Tape `SAVE`.** The MIC line is modelled, but nothing records it and there
+  is no export.
   ([emu198x#283](https://github.com/emu198x/emu198x/issues/283))
 - **Expansion ROM cartridges and timed tape images.** Forth-extension
   cartridges, and timed or TZX-style tapes, are not supported.

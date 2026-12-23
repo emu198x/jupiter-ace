@@ -12,6 +12,12 @@ pub(crate) const ACE_QUERY_PATHS: &[&str] = &[
     "cpu.master_clock",
     "machine.frame_count",
     "machine.ram_kb",
+    "tape.loaded",
+    "tape.playing",
+    "tape.progress",
+    "tape.span_count",
+    "tape.span_countdown",
+    "tape.span_index",
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -42,6 +48,22 @@ impl SessionQueryProvider<JupiterAceRuntime> for JupiterAceSessionQueryProvider 
             "machine.ram_kb" => json!(machine.model().ram_kb()),
             "cpu.pc" => json!(loaded(machine, path)?.cpu().regs.pc),
             "cpu.master_clock" => json!(loaded(machine, path)?.master_clock()),
+            "tape.loaded" => json!(
+                machine
+                    .machine()
+                    .is_some_and(|ace| ace.cassette().player.has_tape())
+            ),
+            "tape.playing" => json!(
+                machine
+                    .machine()
+                    .is_some_and(|ace| ace.cassette().player.is_playing())
+            ),
+            "tape.progress" => json!(loaded(machine, path)?.cassette().player.progress()),
+            "tape.span_count" => json!(loaded(machine, path)?.cassette().player.span_count()),
+            "tape.span_countdown" => {
+                json!(loaded(machine, path)?.cassette().player.span_countdown())
+            }
+            "tape.span_index" => json!(loaded(machine, path)?.cassette().player.span_index()),
             _ => return Ok(None),
         };
         Ok(Some(QueryResult {

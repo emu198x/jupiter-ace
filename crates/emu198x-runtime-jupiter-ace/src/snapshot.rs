@@ -6,24 +6,28 @@
 //! NES snapshot shape: a borrowing envelope for encode (no clone), an owning
 //! envelope for decode.
 
-use emu198x_machine_jupiter_ace::JupiterAce;
+use emu198x_machine_jupiter_ace::{Cassette, JupiterAce};
 use emu198x_shell::{MachineCore, MachineError, MachineTime};
 use serde::{Deserialize, Serialize};
 
 use crate::runtime::JupiterAceRuntime;
 
-const SNAPSHOT_VERSION: u16 = 4;
+/// Version 5 adds the cassette, after everything version 4 holds.
+const SNAPSHOT_VERSION: u16 = 5;
+/// The oldest version that still loads. It comes back with an empty deck.
+const OLDEST_VERSION: u16 = 4;
 
 /// Borrowing envelope used during encode — avoids cloning the live machine.
 #[derive(Serialize)]
-struct AceRuntimeSnapshotRefV4<'a> {
+struct AceRuntimeSnapshotRefV5<'a> {
     version: u16,
     time: u64,
     model_id: &'a str,
     machine: Option<&'a JupiterAce>,
+    cassette: Option<&'a Cassette>,
 }
 
-/// Owning envelope used during decode.
+/// Owning envelope used during decode: the part versions 4 and 5 share.
 #[derive(Deserialize)]
 struct AceRuntimeSnapshotV4 {
     version: u16,
@@ -33,11 +37,12 @@ struct AceRuntimeSnapshotV4 {
 }
 
 pub(crate) fn encode(runtime: &JupiterAceRuntime) -> Result<Vec<u8>, MachineError> {
-    let snapshot = AceRuntimeSnapshotRefV4 {
+    let snapshot = AceRuntimeSnapshotRefV5 {
         version: SNAPSHOT_VERSION,
         time: runtime.time().get(),
         model_id: runtime.model().model_id(),
         machine: runtime.machine(),
+        cassette: runtime.machine().map(JupiterAce::cassette),
     };
     postcard::to_allocvec(&snapshot).map_err(|reason| MachineError::InvalidSnapshot {
         reason: format!("encode failed: {reason}"),
@@ -50,16 +55,24 @@ pub(crate) fn decode(runtime: &mut JupiterAceRuntime, bytes: &[u8]) -> Result<()
             reason: format!("decode failed: {reason}"),
         }
     })?;
-    if version != SNAPSHOT_VERSION {
+    if !(OLDEST_VERSION..=SNAPSHOT_VERSION).contains(&version) {
         return Err(MachineError::InvalidSnapshot {
-            reason: format!("unsupported snapshot version {version}; expected {SNAPSHOT_VERSION}"),
+            reason: format!(
+                "unsupported snapshot version {version}; expected {OLDEST_VERSION} to {SNAPSHOT_VERSION}"
+            ),
         });
     }
-    let snapshot: AceRuntimeSnapshotV4 =
-        postcard::from_bytes(bytes).map_err(|reason| MachineError::InvalidSnapshot {
-            reason: format!("decode failed: {reason}"),
-        })?;
-    debug_assert_eq!(snapshot.version, SNAPSHOT_VERSION);
+    let invalid = |reason| MachineError::InvalidSnapshot {
+        reason: format!("decode failed: {reason}"),
+    };
+    let (snapshot, rest) =
+        postcard::take_from_bytes::<AceRuntimeSnapshotV4>(bytes).map_err(invalid)?;
+    debug_assert_eq!(snapshot.version, version);
+    let cassette = if version == OLDEST_VERSION {
+        None
+    } else {
+        postcard::from_bytes::<Option<Cassette>>(rest).map_err(invalid)?
+    };
     if snapshot.model_id != runtime.model().model_id() {
         return Err(MachineError::InvalidSnapshot {
             reason: format!(
@@ -73,6 +86,7 @@ pub(crate) fn decode(runtime: &mut JupiterAceRuntime, bytes: &[u8]) -> Result<()
     let mut machine = snapshot.machine;
     if let Some(machine) = &mut machine {
         machine.cpu_mut().rehydrate_walker_sequence();
+        *machine.cassette_mut() = cassette.unwrap_or_default();
     }
     runtime.set_machine(machine);
     Ok(())
@@ -80,7 +94,7 @@ pub(crate) fn decode(runtime: &mut JupiterAceRuntime, bytes: &[u8]) -> Result<()
 
 #[cfg(test)]
 mod tests {
-    use super::{SNAPSHOT_VERSION, decode};
+    use super::{AceRuntimeSnapshotRefV5, OLDEST_VERSION, SNAPSHOT_VERSION, decode, encode};
     use crate::profiles::Model;
     use crate::runtime::JupiterAceRuntime;
     use emu198x_shell::MachineError;
@@ -101,6 +115,31 @@ mod tests {
             }
             other => panic!("expected InvalidSnapshot, got {other:?}"),
         }
+    }
+
+    /// Version 4 ends where the cassette starts. It loads with an empty deck,
+    /// even over a machine that had a tape in.
+    #[test]
+    fn version_4_loads_with_an_empty_deck() {
+        let mut saved = JupiterAceRuntime::new(Model::Ace3k, vec![0; 0x2000]).expect("runtime");
+        saved.machine_mut().expect("machine").poke(0x3C00, 0xA5);
+        let mut version_4 = postcard::to_allocvec(&AceRuntimeSnapshotRefV5 {
+            version: OLDEST_VERSION,
+            time: 7,
+            model_id: saved.model().model_id(),
+            machine: saved.machine(),
+            cassette: None,
+        })
+        .expect("encodes");
+        version_4.pop(); // the absent cassette is one byte
+
+        let mut runtime = JupiterAceRuntime::new(Model::Ace3k, vec![0; 0x2000]).expect("runtime");
+        runtime.insert_tape(&[1, 0, 0]).expect("a one-byte block");
+        decode(&mut runtime, &version_4).expect("version 4 loads");
+        let machine = runtime.machine().expect("machine");
+        assert_eq!(machine.peek(0x3C00), 0xA5);
+        assert!(!machine.cassette().player.has_tape());
+        assert!(encode(&runtime).is_ok());
     }
 
     /// Version 2 cannot preserve the accepted Z80 interrupt sequence identity.

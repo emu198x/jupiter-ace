@@ -1,14 +1,14 @@
 //! Runtime wrapper for the Jupiter Ace.
 
-use emu198x_machine_jupiter_ace::JupiterAce;
+use emu198x_machine_jupiter_ace::{JupiterAce, TapeBlock};
 use emu198x_shell::{
     AudioPacket, CapabilitySet, ControlCommand, FirmwareSet, FramePacket, HostIo, MachineCore,
-    MachineError, MachineProfile, MachineTime, MediaKind, MediaSet, PixelFormat, ResetKind,
-    RunResult, StopReason,
+    MachineError, MachineProfile, MachineTime, MediaKind, MediaSet, MediaTransportAction,
+    PixelFormat, ResetKind, RunResult, StopReason,
 };
 
 use crate::input::apply_input_event;
-use crate::profiles::{BIOS_FIRMWARE_ID, Model, profile_for};
+use crate::profiles::{BIOS_FIRMWARE_ID, Model, TAPE_SLOT, profile_for};
 use crate::snapshot;
 use emu198x_shell::display::Display;
 
@@ -220,6 +220,35 @@ impl JupiterAceRuntime {
         Ok(())
     }
 
+    /// Puts a `.tap` image in the cassette deck, rewound and stopped.
+    ///
+    /// Blocks alternate between a header and its data, which is the only thing
+    /// that tells them apart: TAP leaves out the flag byte that does it on tape.
+    /// A damaged block goes on the tape as it is, for the ROM to refuse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when no machine is loaded, or the image is not a
+    /// well-formed TAP with at least one block.
+    pub fn insert_tape(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let blocks =
+            format198x_jupiter_ace_tap::decode(bytes).map_err(|error| error.to_string())?;
+        if blocks.is_empty() {
+            return Err("the tape image is empty".to_owned());
+        }
+        let machine = self.machine.as_mut().ok_or("Jupiter Ace not initialised")?;
+        machine
+            .cassette_mut()
+            .insert(blocks.iter().enumerate().map(|(index, block)| {
+                if index % 2 == 0 {
+                    TapeBlock::Header(&block.bytes)
+                } else {
+                    TapeBlock::Data(&block.bytes)
+                }
+            }));
+        Ok(())
+    }
+
     pub fn machine_mut(&mut self) -> Option<&mut JupiterAce> {
         self.machine.as_mut()
     }
@@ -253,13 +282,21 @@ impl JupiterAceRuntime {
             self.machine = None;
             return Ok(());
         };
-        let machine =
+        // A reset leaves the tape in the deck.
+        let tape = self
+            .machine
+            .take()
+            .map(|machine| machine.cassette().player.spans().to_vec());
+        let mut machine =
             JupiterAce::new(bios, self.model.expansion_ram_kb() * 1024).map_err(|reason| {
                 MachineError::InvalidFirmware {
                     id: BIOS_FIRMWARE_ID.to_owned(),
                     reason,
                 }
             })?;
+        if let Some(tape) = tape {
+            machine.cassette_mut().player.load_stream(tape);
+        }
         let width = machine.framebuffer_width();
         let height = machine.framebuffer_height();
         self.rgba_width = width;
@@ -409,7 +446,14 @@ impl MachineCore for JupiterAceRuntime {
                         }
                     })?;
                 }
-                MediaKind::Snapshot => {
+                MediaKind::Tape if slot == TAPE_SLOT => {
+                    self.insert_tape(image.bytes)
+                        .map_err(|reason| MachineError::InvalidMedia {
+                            slot: slot.to_owned(),
+                            reason,
+                        })?;
+                }
+                MediaKind::Snapshot | MediaKind::Tape => {
                     return Err(MachineError::UnknownMediaSlot {
                         slot: slot.to_owned(),
                     });
@@ -438,9 +482,35 @@ impl MachineCore for JupiterAceRuntime {
         snapshot::decode(self, bytes)
     }
     fn command(&mut self, command: &ControlCommand) -> Result<(), MachineError> {
-        Err(MachineError::UnsupportedOperation {
+        let unsupported = MachineError::UnsupportedOperation {
             operation: command.operation_name(),
-        })
+        };
+        let ControlCommand::MediaTransport(transport) = command else {
+            return Err(unsupported);
+        };
+        if transport.slot != TAPE_SLOT {
+            return Err(MachineError::UnknownMediaSlot {
+                slot: transport.slot.to_string(),
+            });
+        }
+        // A blank machine has no deck, so there is nothing to start or stop.
+        let Some(machine) = self.machine.as_mut() else {
+            return Err(unsupported);
+        };
+        let player = &mut machine.cassette_mut().player;
+        match transport.action {
+            MediaTransportAction::Start => {
+                // There is no rewind command, so Play on a finished tape
+                // starts it again.
+                if player.span_index() == player.span_count() {
+                    player.rewind();
+                }
+                player.play();
+            }
+            MediaTransportAction::Stop => player.stop(),
+            _ => return Err(unsupported),
+        }
+        Ok(())
     }
     /// Two pixels per 3.25 MHz T-state, and 208 T-states over 312 lines — the
     /// same raster as a ZX80, and the same 1.14.

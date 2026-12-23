@@ -120,6 +120,9 @@ impl Model {
 
 pub const BIOS_FIRMWARE_ID: &str = "jupiter-ace-rom";
 
+/// The cassette deck's media slot.
+pub const TAPE_SLOT: &str = "tape-1";
+
 #[must_use]
 pub fn profiles() -> Vec<MachineProfile> {
     vec![
@@ -145,18 +148,29 @@ pub fn profile_for(model: Model) -> MachineProfile {
             "Jupiter Ace Forth ROM (8 KB)",
             false,
         )],
-        media_slots: vec![MediaSlot::new(
-            "snapshot-1",
-            "Snapshot (.ace)",
-            MediaKind::Snapshot,
-            false,
-            WritebackPolicy::InMemoryOnly,
-        )],
+        media_slots: vec![
+            MediaSlot::new(
+                "snapshot-1",
+                "Snapshot (.ace)",
+                MediaKind::Snapshot,
+                false,
+                WritebackPolicy::InMemoryOnly,
+            ),
+            MediaSlot::new(
+                TAPE_SLOT,
+                "Cassette (.tap)",
+                MediaKind::Tape,
+                false,
+                WritebackPolicy::InMemoryOnly,
+            ),
+        ],
         capabilities: CapabilitySet::with_all([
             known_capability(emu198x_shell::capability::ids::AUDIO_OUTPUT),
             known_capability("variant-switch"),
             known_capability("keyboard-input"),
             known_capability("scripted-input"),
+            known_capability("tape-input"),
+            known_capability("tape-transport-control"),
         ]),
     }
 }
