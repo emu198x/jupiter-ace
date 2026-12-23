@@ -36,11 +36,13 @@ mod cassette;
 mod display;
 pub mod input;
 mod keyboard;
+mod recorder;
 
 pub use cassette::{Cassette, TapeBlock};
 pub use display::{Display, FB_HEIGHT, FB_WIDTH, TSTATES_PER_FRAME};
 pub use input::JupiterAceKey;
 pub use keyboard::KeyboardState;
+pub use recorder::{RecordedBlock, TapeRecorder};
 
 use emu198x_z80_cadence::Z80Machine;
 use emu198x_zilog_z80::z80::{BusOp, Z80};
@@ -329,7 +331,7 @@ impl Z80Machine for JupiterAce {
 
     fn before_tstate(&mut self) {
         self.master_clock += 1;
-        self.cassette.player.advance_tstates(1);
+        self.cassette.tick();
         self.display.tick();
         self.display.fetch(&self.video_ram, &self.char_ram);
         self.tick_audio();

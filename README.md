@@ -30,9 +30,11 @@ inline in the machine crate rather than wrapped as a chip.
   differs from the Spectrum's at the outer half-rows.
 - **Cassette:** the EAR input is bit 5 of an even-port `IN`, and the MIC
   output is bit 3 of an even-port `OUT`. A tape deck plays the signal the
-  ROM's own `SAVE` records, so `LOAD` runs in the ROM at its real speed.
+  ROM's own `SAVE` records, so `LOAD` runs in the ROM at its real speed. A
+  recorder hears what `SAVE` sends and turns it back into blocks.
 - **Runtime:** three presets, with 3 KB, 16 KB and 48 KB of RAM, plus
-  snapshots, `.ace` snapshot loading and `.tap` tapes with play and stop.
+  snapshots, `.ace` snapshot loading and `.tap` tapes with play, stop and export of
+  saved files.
 
 The crates ship no ROM. You supply it.
 
@@ -78,6 +80,7 @@ machine that has it, so it does not run on the public CI.
 | Start-up with project-written firmware | That the CPU runs from reset, character RAM takes writes, the video fetches them and a frame appears. The test says it does not show the real firmware boots |
 | `.ace` snapshot loading | Jupiter Ace Resource Site, "FAQ: ACE snapshot file format" <https://jupiter-ace.co.uk/faq_ace_snapshot_format.html>, named in the test header |
 | Tape signal (needs ROM) | The pulses the real ROM writes to the MIC line during `SAVE`: the deck plays the same number, each within 4 T-states. A word saved on one machine loads and runs on another |
+| Tape saving (needs ROM) | The real ROM saves two files, with a saved state taken part-way through the first. The exported `.tap` loads into another machine and its word runs |
 | Tape loading | By hand on 23 December 2026: the real ROM loaded 185 of the 190 tapes in TOSEC's Ace sets. Three of the others are bad dumps, which it refuses. One stores no parity bytes, and one has a name that can't be typed |
 | Presets and memory maps | Synthetic images: that each preset installs its own memory map and frame budget |
 | Save and restore | The unit tests only |
@@ -115,9 +118,6 @@ These are places where I don't know that the crates are right.
 
 ## Not modelled
 
-- **Tape `SAVE`.** The MIC line is modelled, but nothing records it and there
-  is no export.
-  ([emu198x#283](https://github.com/emu198x/emu198x/issues/283))
 - **Expansion ROM cartridges and timed tape images.** Forth-extension
   cartridges, and timed or TZX-style tapes, are not supported.
   ([emu198x#288](https://github.com/emu198x/emu198x/issues/288))

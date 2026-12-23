@@ -11,6 +11,7 @@ use crate::input::apply_input_event;
 use crate::profiles::{BIOS_FIRMWARE_ID, Model, TAPE_SLOT, profile_for};
 use crate::snapshot;
 use emu198x_shell::display::Display;
+use format198x_jupiter_ace_tap::{Block, Header};
 
 /// Framebuffer pixels per second.
 const PIXEL_CLOCK_HZ: f64 = 6_500_000.0;
@@ -249,6 +250,56 @@ impl JupiterAceRuntime {
         Ok(())
     }
 
+    /// What the ROM's `SAVE` has put on tape, as `.tap` blocks: a header and
+    /// its data for each file. A file that was interrupted, or whose parity is
+    /// wrong, is left out.
+    fn recorded_blocks(&self) -> Vec<Block> {
+        let Some(machine) = &self.machine else {
+            return Vec::new();
+        };
+        let mut files = Vec::new();
+        for pair in machine.cassette().recorder.blocks().windows(2) {
+            let [header, data] = pair else { continue };
+            if (header.flag, data.flag) != (0x00, 0xFF) {
+                continue;
+            }
+            let [header, data] = [header, data].map(|block| Block {
+                bytes: block.bytes.clone(),
+            });
+            let whole = Header::parse(&header).is_some_and(|parsed| {
+                header.parity_ok()
+                    && data.parity_ok()
+                    && data.payload().len() == usize::from(parsed.length)
+            });
+            if whole {
+                files.extend([header, data]);
+            }
+        }
+        files
+    }
+
+    /// How many complete files have been saved to tape.
+    #[must_use]
+    pub fn recorded_files(&self) -> usize {
+        self.recorded_blocks().len() / 2
+    }
+
+    /// The files saved to tape, as a `.tap` image.
+    ///
+    /// Saving never changes the tape in the deck. A reset keeps the recording.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when no complete file has been saved, or one is too
+    /// long for the format.
+    pub fn recorded_tape(&self) -> Result<Vec<u8>, String> {
+        let blocks = self.recorded_blocks();
+        if blocks.is_empty() {
+            return Err("nothing has been saved to tape".to_owned());
+        }
+        format198x_jupiter_ace_tap::encode(&blocks).map_err(|error| error.to_string())
+    }
+
     pub fn machine_mut(&mut self) -> Option<&mut JupiterAce> {
         self.machine.as_mut()
     }
@@ -282,11 +333,11 @@ impl JupiterAceRuntime {
             self.machine = None;
             return Ok(());
         };
-        // A reset leaves the tape in the deck.
+        // A reset leaves the tape in the deck, and what has been recorded.
         let tape = self
             .machine
             .take()
-            .map(|machine| machine.cassette().player.spans().to_vec());
+            .map(|mut machine| std::mem::take(machine.cassette_mut()));
         let mut machine =
             JupiterAce::new(bios, self.model.expansion_ram_kb() * 1024).map_err(|reason| {
                 MachineError::InvalidFirmware {
@@ -295,7 +346,9 @@ impl JupiterAceRuntime {
                 }
             })?;
         if let Some(tape) = tape {
-            machine.cassette_mut().player.load_stream(tape);
+            let deck = machine.cassette_mut();
+            deck.player.load_stream(tape.player.spans().to_vec());
+            deck.recorder = tape.recorder;
         }
         let width = machine.framebuffer_width();
         let height = machine.framebuffer_height();
@@ -473,6 +526,24 @@ impl MachineCore for JupiterAceRuntime {
         host: &mut HostIo<'_>,
     ) -> Result<RunResult, MachineError> {
         self.run_window(target, false, host)
+    }
+
+    fn export_media(&self, slot: &str, format: &str) -> Result<Vec<u8>, MachineError> {
+        if slot != TAPE_SLOT {
+            return Err(MachineError::UnknownMediaSlot {
+                slot: slot.to_owned(),
+            });
+        }
+        if format != "tap" {
+            return Err(MachineError::UnsupportedOperation {
+                operation: "export_media: the Jupiter Ace's tape exports as `tap`",
+            });
+        }
+        self.recorded_tape()
+            .map_err(|reason| MachineError::InvalidMedia {
+                slot: slot.to_owned(),
+                reason,
+            })
     }
 
     fn snapshot(&self) -> Result<Vec<u8>, MachineError> {

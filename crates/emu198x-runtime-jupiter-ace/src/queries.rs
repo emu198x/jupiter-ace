@@ -15,6 +15,7 @@ pub(crate) const ACE_QUERY_PATHS: &[&str] = &[
     "tape.loaded",
     "tape.playing",
     "tape.progress",
+    "tape.recorded_files",
     "tape.span_count",
     "tape.span_countdown",
     "tape.span_index",
@@ -59,6 +60,7 @@ impl SessionQueryProvider<JupiterAceRuntime> for JupiterAceSessionQueryProvider 
                     .is_some_and(|ace| ace.cassette().player.is_playing())
             ),
             "tape.progress" => json!(loaded(machine, path)?.cassette().player.progress()),
+            "tape.recorded_files" => json!(machine.recorded_files()),
             "tape.span_count" => json!(loaded(machine, path)?.cassette().player.span_count()),
             "tape.span_countdown" => {
                 json!(loaded(machine, path)?.cassette().player.span_countdown())

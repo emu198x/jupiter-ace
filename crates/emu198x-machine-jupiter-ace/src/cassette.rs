@@ -14,6 +14,8 @@
 use emu198x_tape_playback::{TapePlayer, TapeSpan, data_block_spans, push_pulse};
 use serde::{Deserialize, Serialize};
 
+use crate::TapeRecorder;
+
 // The ROM writes 8,192 levels for a header's leader and 1,024 for data's, but
 // the first of each repeats the level already on the line and makes no edge.
 /// Leader pulses before a header, counting the one from the line at rest.
@@ -72,6 +74,10 @@ pub struct Cassette {
     /// The deck. Its clock is the CPU's, in T-states.
     pub player: TapePlayer,
     mic: bool,
+    /// Not part of this struct's saved form, so states from before there was a
+    /// recorder still load. A host saves it separately.
+    #[serde(skip)]
+    pub recorder: TapeRecorder,
 }
 
 impl Cassette {
@@ -91,8 +97,18 @@ impl Cassette {
         self.mic
     }
 
+    /// Runs the deck for one T-state.
+    pub(crate) fn tick(&mut self) {
+        self.player.advance_tstates(1);
+        self.recorder.tick();
+    }
+
     pub(crate) fn latch_mic(&mut self, value: u8) {
-        self.mic = value & 0x08 != 0;
+        let level = value & 0x08 != 0;
+        if level != self.mic {
+            self.mic = level;
+            self.recorder.edge();
+        }
     }
 
     /// Bit 5 of an even-port read.
@@ -128,5 +144,69 @@ mod tests {
         assert!(data[..1022].iter().all(|&pulse| pulse == 2011));
         assert_eq!(data[1024..1040], [1591; 16], "flag $FF");
         assert_eq!(data.len(), 1022 + 2 + 32 + 2);
+    }
+
+    /// Plays a tape from one deck into another's MIC line.
+    fn record(blocks: &[TapeBlock<'_>], stop_after: usize) -> Cassette {
+        let (mut from, mut to) = (Cassette::default(), Cassette::default());
+        from.insert(blocks.iter().copied());
+        from.player.play();
+        while from.player.is_playing() && from.player.span_index() < stop_after {
+            from.tick();
+            to.tick();
+            to.latch_mic(u8::from(from.player.ear_level()) << 3);
+        }
+        for _ in 0..FILE_GAP {
+            to.tick();
+        }
+        to
+    }
+
+    #[test]
+    fn a_recording_holds_the_blocks_that_were_played() {
+        let every_byte: Vec<u8> = (0..=255).collect();
+        let deck = record(
+            &[
+                TapeBlock::Header(&[1, 2]),
+                TapeBlock::Data(&every_byte),
+                TapeBlock::Header(&[3]),
+                TapeBlock::Data(&[4]),
+            ],
+            usize::MAX,
+        );
+        let blocks: Vec<(u8, &[u8])> = deck
+            .recorder
+            .blocks()
+            .iter()
+            .map(|block| (block.flag, &block.bytes[..]))
+            .collect();
+        assert_eq!(
+            blocks,
+            [
+                (0x00, &[1, 2][..]),
+                (0xFF, &every_byte[..]),
+                (0x00, &[3][..]),
+                (0xFF, &[4][..]),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_interrupted_block_ends_at_its_last_whole_byte() {
+        // Leader, sync, flag, one byte and half of the next.
+        let deck = record(&[TapeBlock::Header(&[7, 8])], 8191 + 2 + 16 + 16 + 8);
+        assert_eq!(deck.recorder.blocks()[0].bytes, [7]);
+    }
+
+    #[test]
+    fn a_tone_is_not_a_recording() {
+        let mut deck = Cassette::default();
+        for index in 0..10_000_u32 {
+            for _ in 0..1000 {
+                deck.tick();
+            }
+            deck.latch_mic(u8::from(index % 2 == 0) << 3);
+        }
+        assert!(deck.recorder.blocks().is_empty());
     }
 }
