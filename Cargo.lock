@@ -196,7 +196,7 @@ checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "emu198x-machine-jupiter-ace"
-version = "0.49.1"
+version = "0.49.2"
 dependencies = [
  "emu198x-tape-playback",
  "emu198x-z80-cadence",
@@ -207,7 +207,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-runtime-jupiter-ace"
-version = "0.49.1"
+version = "0.49.2"
 dependencies = [
  "emu198x-machine-jupiter-ace",
  "emu198x-shell",
