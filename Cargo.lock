@@ -221,9 +221,9 @@ dependencies = [
 
 [[package]]
 name = "emu198x-shell"
-version = "0.45.0"
+version = "0.45.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f838c0895597b474e4da20e6d533036b6dbcca9c7b582e7740f2f4795a86a8b"
+checksum = "533478f5f852c9910923ea36af49b665db3699f8e3f7be62ff4fe585397b75e8"
 dependencies = [
  "cpal",
  "debug198x",
@@ -239,9 +239,9 @@ dependencies = [
 
 [[package]]
 name = "emu198x-tape-playback"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "62ba9c887ce50b4a7e31127e0ca6efa9e45a4bbd6f3227d92ef22835f62ae94d"
+checksum = "75d3be36184a61c6c84024ccb0069c8ee2287e336680c89165b9318b27bbcea0"
 dependencies = [
  "serde",
 ]
