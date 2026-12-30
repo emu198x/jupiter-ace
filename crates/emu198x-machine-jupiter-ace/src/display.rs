@@ -218,6 +218,36 @@ impl Display {
     }
 
     /// Draw one eight-dot row of one character cell.
+    /// T-states before the one that completes the frame.
+    pub(crate) fn tstates_to_frame_end(&self) -> u32 {
+        TSTATES_PER_FRAME - 1 - self.tstate_in_frame
+    }
+
+    /// Tick and [`fetch`](Self::fetch) for `tstates` T-states, none of which
+    /// completes the frame.
+    pub(crate) fn run(&mut self, tstates: u32, video_ram: &[u8], char_ram: &[u8]) {
+        let end = self.tstate_in_frame + tstates;
+        debug_assert!(end < TSTATES_PER_FRAME);
+        // Each row's cells are fetched at T-states 4, 8 ... 128 of its line.
+        let last_fetch = CHARS_PER_ROW as u32 * TSTATES_PER_CELL;
+        let mut from = self.tstate_in_frame + 1;
+        while from <= end {
+            let line = from / TSTATES_PER_LINE;
+            let line_start = line * TSTATES_PER_LINE;
+            if (FIRST_ACTIVE_LINE..FIRST_ACTIVE_LINE + ACTIVE_HEIGHT).contains(&line) {
+                let to = (end - line_start).min(last_fetch);
+                for cell in
+                    (from - line_start).div_ceil(TSTATES_PER_CELL).max(1)..=to / TSTATES_PER_CELL
+                {
+                    let row = (line - FIRST_ACTIVE_LINE) as usize;
+                    self.draw_cell_row(cell as usize - 1, row, video_ram, char_ram);
+                }
+            }
+            from = line_start + TSTATES_PER_LINE;
+        }
+        self.tstate_in_frame = end;
+    }
+
     fn draw_cell_row(&mut self, column: usize, row: usize, video_ram: &[u8], char_ram: &[u8]) {
         let code = video_ram[row / CHAR_SIZE * CHARS_PER_ROW + column];
         let pattern = char_ram[usize::from(code & 0x7F) * CHAR_SIZE + row % CHAR_SIZE];
