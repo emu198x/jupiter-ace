@@ -374,12 +374,10 @@ impl JupiterAceRuntime {
             self.rgba_framebuffer.fill(0);
             return;
         };
-        for (index, &pixel) in machine.framebuffer().iter().enumerate() {
-            let base = index * 4;
-            self.rgba_framebuffer[base] = ((pixel >> 16) & 0xff) as u8;
-            self.rgba_framebuffer[base + 1] = ((pixel >> 8) & 0xff) as u8;
-            self.rgba_framebuffer[base + 2] = (pixel & 0xff) as u8;
-            self.rgba_framebuffer[base + 3] = ((pixel >> 24) & 0xff) as u8;
+        // ARGB words to RGBA bytes.
+        let (rgba, _) = self.rgba_framebuffer.as_chunks_mut::<4>();
+        for (&pixel, bytes) in machine.framebuffer().iter().zip(rgba) {
+            *bytes = pixel.rotate_left(8).to_be_bytes();
         }
     }
 }
