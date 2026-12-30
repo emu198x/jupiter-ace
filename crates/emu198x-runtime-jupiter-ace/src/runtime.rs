@@ -17,6 +17,14 @@ use format198x_jupiter_ace_tap::{Block, Header};
 const PIXEL_CLOCK_HZ: f64 = 6_500_000.0;
 
 const BIOS_SIZE: usize = 8 * 1024;
+/// Where a `.ace` file's settings block holds the end of the machine's RAM, at
+/// `$2080`. A program can overwrite the ROM's own copy.
+const RAMTOP: usize = 0x80;
+/// The ROM's loop in `QUERY` that waits for a line to be entered.
+const WAITING_FOR_A_KEY: std::ops::RangeInclusive<u16> = 0x059B..=0x059F;
+/// Where the ROM's main loop goes on after `QUERY`. It is the only word on
+/// the stack while the prompt waits.
+const AFTER_QUERY: u16 = 0x04F7;
 const AUDIO_SAMPLE_RATE: u32 = 48_000;
 
 /// This machine's keyboard for the shared `press_key` / `type_string` tools:
@@ -174,8 +182,9 @@ impl JupiterAceRuntime {
     ///
     /// # Errors
     ///
-    /// Returns an error when no machine is loaded, or the image is not a
-    /// well-formed `.ace`.
+    /// Returns an error when no machine is loaded, the image is not a
+    /// well-formed `.ace`, it needs more memory than the machine has, or its
+    /// stack is missing from the file.
     pub fn load_ace_snapshot(&mut self, bytes: &[u8]) -> Result<(), String> {
         let snapshot = format198x_jupiter_ace_ace::Snapshot::parse(bytes)
             .map_err(|error| error.to_string())?;
@@ -195,6 +204,7 @@ impl JupiterAceRuntime {
                 if top > 0x7FFF { 48 } else { 16 }
             ));
         }
+        let lost_word = self.lost_stack_word(&snapshot)?;
         let machine = self.machine.as_mut().ok_or("Jupiter Ace not initialised")?;
         for (offset, &byte) in snapshot.memory.iter().enumerate() {
             let addr = u16::try_from(offset)
@@ -203,8 +213,13 @@ impl JupiterAceRuntime {
                 .ok_or("snapshot runs past the top of memory")?;
             machine.poke(addr, byte);
         }
-        let regs = &mut machine.cpu_mut().regs;
         let r = snapshot.registers;
+        if let Some(word) = lost_word {
+            let [low, high] = word.to_le_bytes();
+            machine.poke(r.sp, low);
+            machine.poke(r.sp + 1, high);
+        }
+        let regs = &mut machine.cpu_mut().regs;
         regs.af = r.af;
         regs.bc = r.bc;
         regs.de = r.de;
@@ -228,6 +243,40 @@ impl JupiterAceRuntime {
         regs.r = slot(16);
         self.update_rgba_framebuffer();
         Ok(())
+    }
+
+    /// The word a snapshot's stack held above the memory in its file, if any.
+    ///
+    /// The stack starts at the top of RAM, but some files stop at `$7FFF`
+    /// however much RAM the machine had. One saved at the prompt can still be
+    /// used: its stack holds a single word, and the ROM fixes its value.
+    fn lost_stack_word(
+        &self,
+        snapshot: &format198x_jupiter_ace_ace::Snapshot,
+    ) -> Result<Option<u16>, String> {
+        let r = snapshot.registers;
+        if r.sp.wrapping_sub(1) <= snapshot.top_address() {
+            return Ok(None);
+        }
+        let ramtop = u16::from_le_bytes([snapshot.memory[RAMTOP], snapshot.memory[RAMTOP + 1]]);
+        let lost = ramtop.wrapping_sub(r.sp);
+        if lost == 0 {
+            return Ok(None);
+        }
+        if lost != 2 || !WAITING_FOR_A_KEY.contains(&r.pc) {
+            return Err(format!(
+                "the snapshot's stack is at ${:04X}, past the end of the file, \
+                 so the program can't be resumed",
+                r.sp
+            ));
+        }
+        if self.model.expansion_ram_kb() < 48 {
+            return Err(format!(
+                "the snapshot's stack is at ${:04X}, so it needs the 48 KB model",
+                r.sp
+            ));
+        }
+        Ok(Some(AFTER_QUERY))
     }
 
     /// Puts a `.tap` image in the cassette deck, rewound and stopped.
