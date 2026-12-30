@@ -47,6 +47,10 @@ fn runtime_with(image: &[u8]) -> JupiterAceRuntime {
     let Some(rom) = bios() else {
         panic!("Jupiter Ace ROM not found at ~/.emu198x/roms/jupiter-ace/ace.rom");
     };
+    runtime_on(rom, image)
+}
+
+fn runtime_on(rom: Vec<u8>, image: &[u8]) -> JupiterAceRuntime {
     let mut runtime = JupiterAceRuntime::new(Model::Ace16k, rom).expect("build runtime");
     let ace = encode(image);
     let mut media = MediaSet::new();
@@ -107,6 +111,21 @@ fn the_register_block_is_restored() {
     assert_eq!(regs.pc, 0x04BD);
     assert_eq!(regs.sp, 0x7FFE);
     assert_eq!(regs.ix, 0x3C00, "IX is the system-variable base");
+}
+
+#[test]
+fn the_interrupt_state_is_restored() {
+    let mut image = vec![0u8; 0x6000];
+    // IM, IFF1, IFF2, I and R, with the unrelated upper bytes real files have.
+    for (slot, value) in [(12, 1), (13, 1), (14, 1), (15, 0x3E), (16, 0x59)] {
+        let at = 0x0100 + slot * 4;
+        image[at..at + 4].copy_from_slice(&[value, 0x07, 0x07, 0x07]);
+    }
+    let runtime = runtime_on(vec![0; 0x2000], &image);
+    let regs = &runtime.machine().expect("machine").cpu().regs;
+
+    assert_eq!((regs.im, regs.iff1, regs.iff2), (1, true, true));
+    assert_eq!((regs.i, regs.r), (0x3E, 0x59));
 }
 
 #[test]

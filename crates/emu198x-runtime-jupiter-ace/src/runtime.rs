@@ -217,6 +217,15 @@ impl JupiterAceRuntime {
         regs.bc_alt = r.bc_alt;
         regs.de_alt = r.de_alt;
         regs.hl_alt = r.hl_alt;
+        // The interrupt state follows the register pairs in the same 32-bit
+        // slots: IM, IFF1, IFF2, I and R. Without it interrupts stay off, and
+        // the ROM reads the keyboard from its interrupt handler.
+        let slot = |index: usize| snapshot.memory[0x0100 + index * 4];
+        regs.im = slot(12);
+        regs.iff1 = slot(13) != 0;
+        regs.iff2 = slot(14) != 0;
+        regs.i = slot(15);
+        regs.r = slot(16);
         self.update_rgba_framebuffer();
         Ok(())
     }
