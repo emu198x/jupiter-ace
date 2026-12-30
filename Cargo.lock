@@ -254,9 +254,9 @@ checksum = "331015876d429c12d644a99fd9c58b5505619ab7e8d58d1e8dc1037ac0629ec4"
 
 [[package]]
 name = "emu198x-zilog-z80"
-version = "0.9.1"
+version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "476e0409015673dd241bb1f451f281546c743a9db723a8278a5a68f5cdadd565"
+checksum = "615b52d71ae7442472714415f6aba806357509beebff3cb35f9f290e3041b21f"
 dependencies = [
  "serde",
 ]

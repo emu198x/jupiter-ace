@@ -122,6 +122,7 @@ impl JupiterAce {
         self.display.take_frame_complete();
         let start = self.master_clock;
         loop {
+            self.run_tstates(self.display.tstates_to_frame_end());
             self.tick_tstate();
             if self.display.take_frame_complete() {
                 break;
@@ -139,6 +140,60 @@ impl JupiterAce {
         self.advance_tstates(1);
     }
 
+    /// Advance `tstates` T-states, none of which completes the frame, as that
+    /// many calls to [`tick_tstate`](Self::tick_tstate) would.
+    ///
+    /// The interrupt only starts with a frame and ends when the CPU takes it,
+    /// so the CPU can run from one bus access to the next. The display, the
+    /// speaker and the tape catch up before an access that could change what
+    /// they do or show what they have done.
+    fn run_tstates(&mut self, tstates: u32) {
+        let mut caught_up = 0;
+        let mut half_cycles = 0;
+        while half_cycles < 2 * tstates {
+            self.cpu.irq = self.display.interrupt_active();
+            let (ran, request) = self.cpu.run_to_bus(2 * tstates - half_cycles);
+            half_cycles += ran;
+            let involves_chips = match request {
+                Some(BusOp::MemWrite) => matches!(self.cpu.addr, 0x2000..=0x2FFF),
+                Some(BusOp::IoRead | BusOp::IoWrite) => true,
+                _ => false,
+            };
+            if involves_chips {
+                // They run at the start of the T-state the access is in.
+                let now = half_cycles.div_ceil(2);
+                self.catch_up(now - caught_up);
+                caught_up = now;
+            }
+            self.serve(request);
+        }
+        self.catch_up(tstates - caught_up);
+        self.cadence_hc += 2 * u64::from(tstates);
+    }
+
+    /// Run the display, the speaker and the tape for `tstates` T-states.
+    fn catch_up(&mut self, tstates: u32) {
+        self.master_clock += u64::from(tstates);
+        self.cassette.run(tstates);
+        self.display.run(tstates, &self.video_ram, &self.char_ram);
+        self.run_audio(tstates);
+    }
+
+    /// `tstates` calls to [`tick_audio`](Self::tick_audio) in which the
+    /// speaker does not move.
+    fn run_audio(&mut self, mut tstates: u32) {
+        while tstates != 0 {
+            let to_sample = (self.audio_denom - self.audio_accum).div_ceil(48_000) as u32;
+            let run = tstates.min(to_sample) - 1;
+            let level = if self.display.speaker_state { 1 } else { -1 };
+            self.audio_level_sum += level * i64::from(run);
+            self.audio_level_ticks += run;
+            self.audio_accum += 48_000 * u64::from(run);
+            self.tick_audio();
+            tstates -= run + 1;
+        }
+    }
+
     fn tick_audio(&mut self) {
         self.audio_level_sum += if self.display.speaker_state { 1 } else { -1 };
         self.audio_level_ticks += 1;
@@ -153,7 +208,13 @@ impl JupiterAce {
     }
 
     fn handle_bus(&mut self) {
-        match self.cpu.bus_request() {
+        let request = self.cpu.bus_request();
+        self.serve(request);
+    }
+
+    /// Answer a request the CPU has just put on the bus.
+    fn serve(&mut self, request: Option<BusOp>) {
+        match request {
             Some(BusOp::MemRead) => {
                 self.cpu.data_in = self.mem_read(self.cpu.addr);
             }
@@ -419,6 +480,94 @@ mod tests {
         assert_eq!(
             s1, s3,
             "restore should reproduce the snapshot state exactly"
+        );
+    }
+
+    /// Random use of memory on show and off it, the speaker, the keyboard and
+    /// the tape port, under the frame interrupt.
+    fn random_program(random: &mut impl FnMut(u64) -> u64) -> Vec<u8> {
+        // DI : LD SP,$4000 : IM 1 : EI : JP $0100
+        let mut code = vec![0xF3, 0x31, 0x00, 0x40, 0xED, 0x56, 0xFB, 0xC3, 0x00, 0x01];
+        code.resize(0x38, 0);
+        // PUSH AF : LD A,($2000) : INC A : LD ($2000),A : POP AF : EI : RET
+        code.extend([0xF5, 0x3A, 0, 0x20, 0x3C, 0x32, 0, 0x20, 0xF1, 0xFB, 0xC9]);
+        code.resize(0x100, 0);
+        while code.len() < 0x1F00 {
+            let value = random(256) as u8;
+            match random(9) {
+                0 => code.extend([0x3E, value, 0xD3, 0xFE]), // LD A,n : OUT ($FE),A
+                1 => code.extend([0x3E, value, 0xDB, 0xFE]), // LD A,n : IN A,($FE)
+                2..=4 => {
+                    let addr = [0x2000, 0x2400, 0x2800, 0x2C00][random(4) as usize];
+                    let addr = (addr + random(0x400) as u16).to_le_bytes();
+                    // LD A,n : LD (nn),A or LD HL,nn : INC (HL)
+                    if value & 1 == 0 {
+                        code.extend([0x3E, value, 0x32, addr[0], addr[1]]);
+                    } else {
+                        code.extend([0x21, addr[0], addr[1], 0x34]);
+                    }
+                }
+                5 => code.extend([0xC5, 0xD1, 0x19, 0xCB, value & 0x3F]), // stack, arithmetic
+                6 => code.extend([0xD3, value | 1, 0xDB, value | 1]),     // unused ports
+                7 if value < 40 => code.push([0xF3, 0xFB][random(2) as usize]), // DI or EI
+                _ => code.extend([0x06, value, 0x10, 0xFE]),              // LD B,n : DJNZ $
+            }
+        }
+        code.extend([0xFB, 0xC3, 0x00, 0x01]);
+        code.resize(0x2000, 0);
+        code
+    }
+
+    #[test]
+    fn running_to_the_bus_matches_ticking() {
+        let (mut moves, mut interrupts) = (0, 0);
+        for seed in 1..=12_u64 {
+            let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let mut random = move |limit: u64| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 20) % limit
+            };
+            let rom = random_program(&mut random);
+            let make = || {
+                let mut ace = JupiterAce::new(rom.clone(), 0x4000).expect("build machine");
+                if seed % 2 == 0 {
+                    ace.cassette.player.load_pulses(vec![700; 20_000]);
+                    ace.cassette.player.play();
+                }
+                ace
+            };
+            let (mut run, mut ticked) = (make(), make());
+            for frame in 0..30 {
+                let row = random(8) as usize;
+                let column = random(5) as u8;
+                let down = random(2) == 0;
+                for ace in [&mut run, &mut ticked] {
+                    ace.keyboard.set_key(row, column, down);
+                }
+                let tstates = run.run_frame();
+                for _ in 0..tstates {
+                    ticked.tick_tstate();
+                }
+                assert!(ticked.display.take_frame_complete());
+                ticked.frame_count += 1;
+                let at = format!("seed {seed}, frame {frame}");
+                assert!(
+                    postcard::to_allocvec(&run) == postcard::to_allocvec(&ticked),
+                    "{at}: saved state"
+                );
+                assert!(run.cassette == ticked.cassette, "{at}: tape");
+                assert_eq!(run.cadence_hc, ticked.cadence_hc, "{at}: cadence");
+                let sound = ticked.take_audio_buffer();
+                assert_eq!(run.take_audio_buffer(), sound, "{at}: sound");
+                moves += sound.windows(2).filter(|pair| pair[0] != pair[1]).count();
+            }
+            interrupts += u32::from(run.peek(0x2000));
+        }
+        assert!(
+            moves > 2_000 && interrupts > 200,
+            "too little: {moves} samples moved, {interrupts} interrupts"
         );
     }
 

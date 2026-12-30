@@ -78,6 +78,16 @@ impl TapeRecorder {
     }
 
     /// Takes the pulse that a change of level has just finished.
+    /// `tstates` calls to [`tick`](Self::tick).
+    pub(crate) fn run(&mut self, tstates: u32) {
+        if self.since_edge < LONGEST {
+            self.since_edge = self.since_edge.saturating_add(tstates).min(LONGEST);
+            if self.since_edge == LONGEST {
+                self.end_block();
+            }
+        }
+    }
+
     pub(crate) fn edge(&mut self) {
         let pulse = std::mem::take(&mut self.since_edge);
         match &mut self.signal {

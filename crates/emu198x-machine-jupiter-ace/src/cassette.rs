@@ -103,6 +103,12 @@ impl Cassette {
         self.recorder.tick();
     }
 
+    /// `tstates` calls to [`tick`](Self::tick).
+    pub(crate) fn run(&mut self, tstates: u32) {
+        self.player.advance_tstates(tstates);
+        self.recorder.run(tstates);
+    }
+
     pub(crate) fn latch_mic(&mut self, value: u8) {
         let level = value & 0x08 != 0;
         if level != self.mic {
