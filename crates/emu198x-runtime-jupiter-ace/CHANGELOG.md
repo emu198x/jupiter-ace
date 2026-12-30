@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.5](https://github.com/emu198x/jupiter-ace/compare/emu198x-runtime-jupiter-ace-v0.49.4...emu198x-runtime-jupiter-ace-v0.49.5) - 2026-12-30
+
+### Fixed
+
+- resume Jupiter Ace snapshots whose stack isn't in the file
+
 ## [0.49.4](https://github.com/emu198x/jupiter-ace/compare/emu198x-runtime-jupiter-ace-v0.49.3...emu198x-runtime-jupiter-ace-v0.49.4) - 2026-12-30
 
 ### Performance
