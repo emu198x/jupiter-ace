@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.6](https://github.com/emu198x/jupiter-ace/compare/emu198x-runtime-jupiter-ace-v0.49.5...emu198x-runtime-jupiter-ace-v0.49.6) - 2027-01-02
+
+### Fixed
+
+- type a long line into Forth without losing the next one
+
 ## [0.49.5](https://github.com/emu198x/jupiter-ace/compare/emu198x-runtime-jupiter-ace-v0.49.4...emu198x-runtime-jupiter-ace-v0.49.5) - 2026-12-30
 
 ### Fixed
