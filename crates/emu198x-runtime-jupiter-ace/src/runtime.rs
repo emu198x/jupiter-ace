@@ -90,7 +90,22 @@ static KEYBOARD: emu198x_shell::StandardKeyboard = emu198x_shell::StandardKeyboa
     crate::input::knows_key_name,
     "symbol",
     SYMBOL_LEGENDS,
-);
+)
+.with_catch_up(catch_up_frames);
+
+/// How long after `ch` the ROM next looks for a key. Forth reads the keyboard
+/// only while it waits for one, so a key pressed while it runs a line is lost.
+///
+/// Each word is looked up through the whole dictionary, and a number only after
+/// every word has failed to match. With 400 words defined, a 110-character line
+/// of numbers takes up to 100 frames and a 220-character one up to 200.
+fn catch_up_frames(ch: char, line_length: u32) -> u32 {
+    if matches!(ch, '\n' | '\r') {
+        20 + line_length + line_length / 4
+    } else {
+        0
+    }
+}
 
 pub struct JupiterAceRuntime {
     profile: MachineProfile,
@@ -721,5 +736,19 @@ mod tests {
                 "{key:?} is listed as carrying a symbol legend, but it does not"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod typing_tests {
+    use super::KEYBOARD;
+    use emu198x_shell::KeyboardTarget;
+
+    /// The times come from the real ROM; `tests/typed_program.rs` checks them.
+    #[test]
+    fn typed_text_waits_for_the_rom() {
+        assert_eq!(KEYBOARD.catch_up_frames('A', 200), 0);
+        assert!(KEYBOARD.catch_up_frames('\n', 0) >= 20);
+        assert!(KEYBOARD.catch_up_frames('\n', 220) >= 200);
     }
 }
